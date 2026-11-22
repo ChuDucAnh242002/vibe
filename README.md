@@ -40,6 +40,8 @@ The repository also contains intent recognition, weather, YLE news, a standalone
 │       ├── baseform.py      Finnish word base-form handling
 │       └── constants.py     Shared service and application constants
 ├── test/                    Python tests
+├── devbox.json              Optional local development tools
+├── devbox.lock              Locked Devbox package versions
 ├── docker-compose.yml       Container configuration and mounted data
 ├── download_models.py       Downloads the local models
 └── run.sh                   Interactive setup, run, and test helper
@@ -82,6 +84,36 @@ docker compose -f docker-compose.yml -f docker-compose.audio.yml run --rm app
 ```
 
 Audio mode requires Linux and usable `/dev/snd` devices. The text-only configuration does not request privileged access or expose unused ports. Both modes persist models, documents, Chroma data, and logs in the corresponding project directories.
+
+## Local development with Devbox
+
+[Install Devbox](https://www.jetify.com/docs/docs/devbox/installing-devbox) and run
+the following from the repository root. Devbox requires Nix and can install it
+if it is not already available. The first run downloads the locked development
+tools, including Python 3.9, a C/C++ toolchain, PortAudio and SoX.
+
+```bash
+devbox shell
+python -m pip install --upgrade pip
+NIX_ENFORCE_PURITY=1 NIX_STORE=/nix/store NIX_BUILD_TOP="${TMPDIR:-/tmp}" \
+  python -m pip install --no-cache-dir PyAudio==0.2.14
+python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+CMAKE_BUILD_PARALLEL_LEVEL=1 CMAKE_ARGS="-DGGML_NATIVE=OFF" python -m pip install -r src/backend/requirements.txt
+python -m pip check
+```
+
+The separate PyAudio build prevents its hard-coded system include paths from
+mixing host and Nix C library headers.
+
+Devbox creates its Python virtual environment in `.devbox/venv`, separately
+from the `.venv` used by the manual local setup below. Python dependencies are
+installed separately from Devbox packages. For tests, install
+`test/requirements.txt` inside the Devbox shell and run `python -m pytest test`.
+Exit the shell with `exit`.
+
+To run the application, use the model download and startup commands in
+[Run locally](#run-locally). Models still require a separate download, and audio
+still requires working host audio devices. Docker remains an alternative.
 
 ## Run locally
 

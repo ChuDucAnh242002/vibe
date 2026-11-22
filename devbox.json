@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.22.0/.schema/devbox.schema.json",
+  "packages": [
+    "python@3.9",
+    "gcc@latest",
+    "cmake@latest",
+    "pkg-config@latest",
+    "portaudio@latest",
+    "sox@latest",
+    "libvoikko@latest"
+  ],
+  "env": {
+    "VENV_DIR": "$PWD/.devbox/venv"
+  },
+  "shell": {
+    "init_hook": [
+      ". \"$VENV_DIR/bin/activate\"",
+      "export LD_LIBRARY_PATH=\"$DEVBOX_PACKAGES_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\""
+    ]
+  }
+}
