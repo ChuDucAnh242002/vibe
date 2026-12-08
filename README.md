@@ -2,6 +2,33 @@
 
 SLT-VIBE is a locally run assistant with a terminal interface and local speech and language models. It can generate text with Gemma, answer using imported question/answer pairs, answer questions about indexed PDFs, and optionally capture and synthesize speech.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    user([User]) -->|typed input| cli[Terminal CLI]
+    cli --> app[Assistant]
+    user -->|spoken input| stt[Speech to text]
+    stt --> app
+
+    app -->|PDF context search| db[(ChromaDB)]
+    db -->|retrieved context| app
+    app -->|Q&A pair search| pairs[Q&A pair lookup]
+    pairs <--> db
+    pairs -->|matched answer| app
+
+    app -->|prompt and context| model[Local Gemma]
+    model -->|text response| cli
+    cli -->|text response| user
+    app -->|spoken response| tts[Text to speech]
+    tts --> user
+
+    docs[PDFs and Q&A data] -->|import| db
+    models[(Local model files)] -.-> model
+    models -.-> stt
+    models -.-> tts
+```
+
 ## Features
 
 - Record audio and transcribe speech locally with a Finnish Wav2Vec2 model.
