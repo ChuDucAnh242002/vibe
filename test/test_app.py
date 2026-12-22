@@ -72,6 +72,7 @@ class TestAppManager:
             Srv.WEATHER: MagicMock(),
             Srv.NEWS: MagicMock(),
         }
+        self.app.args.web = False
 
     def teardown_method(self):
         """
@@ -223,6 +224,19 @@ class TestAppManager:
         with patch.object(self.app, "_run_cli", return_value=None):
             self.app.run()
             assert self.app._run_cli.called
+
+    def test_run_web(self):
+        self.app.args.web = True
+        self.app.args.cli = False
+        with patch("web.run_web") as run_web:
+            self.app.run()
+        run_web.assert_called_once_with(self.app)
+
+    def test_run_rejects_web_and_cli_together(self):
+        self.app.args.web = True
+        self.app.args.cli = True
+        with pytest.raises(ValueError, match="either --web or --cli"):
+            self.app.run()
 
     @pytest.mark.skip()
     @pytest.mark.unit()

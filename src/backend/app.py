@@ -84,7 +84,9 @@ class AppManager:
         }
 
         self._setup_env()
-        self.audio_enabled = os.getenv("ENABLE_AUDIO", "true").lower() == "true"
+        self.audio_enabled = (
+            not self.args.web and os.getenv("ENABLE_AUDIO", "true").lower() == "true"
+        )
         self._load_services()
 
     def toggle_recording(self, all, silent=False):
@@ -273,12 +275,14 @@ class AppManager:
         Starts the app
         """
 
-        if self.args.cli:
+        if self.args.web:
+            if self.args.cli:
+                raise ValueError("Choose either --web or --cli")
+            from web import run_web
+
+            run_web(self)
+        elif self.args.cli:
             self._run_cli()
-
-        # Could run as a background if we had voice activation detection
-
-        # Could perhaps run the web server here too
 
     def _run_cli(self):
         """

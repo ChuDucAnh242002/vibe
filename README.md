@@ -1,6 +1,6 @@
 # SLT-VIBE
 
-SLT-VIBE is a locally run assistant with a terminal interface and local speech and language models. It can generate text with Gemma, answer using imported question/answer pairs, answer questions about indexed PDFs, and optionally capture and synthesize speech.
+SLT-VIBE is a locally run assistant with browser and terminal interfaces and local speech and language models. It can generate text with Gemma, answer using imported question/answer pairs, answer questions about indexed PDFs, and optionally capture and synthesize speech.
 
 ## Features
 
@@ -11,7 +11,7 @@ SLT-VIBE is a locally run assistant with a terminal interface and local speech a
 - Index PDF content into a persistent Chroma vector database for retrieval-augmented responses.
 - Store and retrieve sample question-and-answer data through Chroma.
 
-The repository also contains intent recognition, weather, YLE news, a standalone question-answering model, and conversation summarization modules. These are not currently initialized by the application at startup, so their corresponding menu options and integrations are not available in the default run. The `--web` flag is also not a functioning web server yet.
+The repository also contains intent recognition, weather, YLE news, a standalone question-answering model, and conversation summarization modules. These are not currently initialized by the application at startup, so their corresponding integrations are not available in the default run.
 
 ## Project structure
 
@@ -22,6 +22,8 @@ The repository also contains intent recognition, weather, YLE news, a standalone
 ├── documents/               Sample PDFs and question/answer JSON data
 ├── src/backend/
 │   ├── app.py               Application startup and service orchestration
+│   ├── web.py               Browser API
+│   ├── web/                 Browser interface
 │   ├── Dockerfile           Backend image definition
 │   ├── .env.default         Default runtime configuration
 │   ├── requirements.txt     Backend Python dependencies
@@ -41,6 +43,8 @@ The repository also contains intent recognition, weather, YLE news, a standalone
 │       └── constants.py     Shared service and application constants
 ├── test/                    Python tests
 ├── docker-compose.yml       Container configuration and mounted data
+├── docker-compose.web.yml   Web interface override
+├── k8s/                     Kubernetes storage, model download and app manifests
 ├── download_models.py       Downloads the local models
 └── run.sh                   Interactive setup, run, and test helper
 ```
@@ -90,6 +94,60 @@ The embedded Chroma client does not expose a Chroma REST server. ChromaDB has an
 [unpatched advisory](https://github.com/advisories/GHSA-36p7-vc44-83pf)
 affecting a server collection-update operation; do not expose a separate
 Chroma server or allow untrusted collection updates while it remains unresolved.
+
+## Web interface
+
+After building the image and downloading the text models as above, start the web interface:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.web.yml up
+```
+
+Open [http://localhost:8080](http://localhost:8080). Choose **Generative** for local Gemma, or **Question & answer** to look up the closest imported question pair. The configured `QA_DATASET` (`qa` by default, `qa_test`, or `qa_nordea`) is imported from `documents/` at startup. The web interface displays conversation history and includes recent messages in generative prompts; Q&A searches each question independently. Conversations are kept only in the current browser page. Previously indexed PDF content is used for generative context; importing PDFs still uses the CLI. The web interface does not use the optional cloud gateway.
+
+The optional cloud gateway also uses port 8080. To run it alongside the web interface, set `VIBE_WEB_PORT=8081` for the web Compose command and open `http://localhost:8081` instead.
+
+For browser voice input and output, download the optional speech models first:
+
+```bash
+docker compose run --rm --no-deps app python download_models.py --output-dir /models
+```
+
+Select the microphone to record (up to 30 seconds), select it again to transcribe into the composer, and send the resulting text. Use **Listen** on an answer for speech playback. Audio is processed by Vibe's local Finnish models; the server does not need audio devices. The browser needs microphone permission, `MediaRecorder`, and a secure context: HTTPS or localhost. Voice is optional and the interface reports missing models.
+
+For local development, install the same backend dependencies and models as in [Run locally](#run-locally), then run `python src/backend/app.py --web`. `WEB_HOST` and `WEB_PORT` control the listening address and port (defaults `0.0.0.0:8080`). Web mode does not initialize server audio devices.
+
+**Access control:** the web service has no authentication or TLS. The Compose override binds only to localhost. Do not expose it directly to untrusted networks; use an authenticated HTTPS reverse proxy and appropriate network restrictions for shared deployments. HTTPS is also required for remote browser microphone access.
+
+## Kubernetes
+
+The manifests target a cluster with a default dynamic storage class. They run one replica with persistent model and Chroma volumes; Chroma's embedded database is not configured for concurrent replicas. The sample Q&A files are included in the image. Configure `QA_DATASET` in the deployment to select a dataset; supplying different pairs requires an image or volume containing the corresponding files at `/documents`.
+
+1. Build and push the image to a registry accessible by the cluster. Replace the image in both `k8s/download-models.yaml` and `k8s/deployment.yaml` with that image and tag:
+
+   ```bash
+   docker build -f src/backend/Dockerfile -t YOUR_REGISTRY/vibe:YOUR_TAG .
+   docker push YOUR_REGISTRY/vibe:YOUR_TAG
+   ```
+
+2. Provision the volumes and download models. The download job needs internet access and may take a long time. The default downloads text models only. For voice, remove `--text-only` from the job command **before** creating it, to download the Finnish speech models as well.
+
+   ```bash
+   kubectl apply -f k8s/storage.yaml
+   kubectl apply -f k8s/download-models.yaml
+   kubectl wait --for=condition=complete job/vibe-download-models --timeout=90m
+   kubectl logs job/vibe-download-models
+   ```
+
+3. Start Vibe and connect locally:
+
+   ```bash
+   kubectl apply -f k8s/deployment.yaml
+   kubectl rollout status deployment/vibe
+   kubectl port-forward service/vibe 8080:80
+   ```
+
+   Open [http://localhost:8080](http://localhost:8080). To expose it remotely, provide an authenticated HTTPS ingress and network policy appropriate to your cluster. Model downloads and inference require substantial disk, memory, and CPU; the example requests 2 GiB for the app alone, so the node must have additional capacity for system services. Adjust PVC sizes and resource requests/limits for your models and storage class. The health endpoint checks that startup and Q&A import completed, not that every optional model can be loaded.
 
 ## Local development with Devbox
 
@@ -293,6 +351,5 @@ validation.
 
 ## Known limitations
 
-- The application does not currently expose a web interface, even though `app.py` accepts a `--web` option.
-- Intent recognition, weather, YLE news, and conversation summarization are not enabled at startup. Spoken requests use Gemma; the audio workflow requires the optional audio Compose file and speech models.
-- PDF answers require a readable PDF indexed through menu option 9. Question-pair data is imported into the persistent Chroma database the first time `qa` or `qa_test` is selected.
+- Intent recognition, weather, YLE news, and conversation summarization are not enabled at startup. The CLI audio workflow requires the optional audio Compose file and speech models.
+- PDF answers require a readable PDF indexed through menu option 9. The CLI imports question-pair data through option 9; the web interface imports the configured dataset on startup.

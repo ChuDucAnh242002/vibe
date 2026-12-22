@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vibe
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vibe
+  template:
+    metadata:
+      labels:
+        app: vibe
+    spec:
+      containers:
+        - name: vibe
+          image: vibe-app-image:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "app.py", "--web"]
+          env:
+            - name: RUNNING_IN_DOCKER
+              value: "true"
+            - name: ENABLE_AUDIO
+              value: "false"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: ANONYMIZED_TELEMETRY
+              value: "False"
+            - name: OMP_NUM_THREADS
+              value: "2"
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 120
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              memory: 8Gi
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: chroma
+              mountPath: /usr/src/chroma_db
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: vibe-models
+        - name: chroma
+          persistentVolumeClaim:
+            claimName: vibe-chroma
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vibe
+spec:
+  type: ClusterIP
+  selector:
+    app: vibe
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

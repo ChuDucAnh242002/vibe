@@ -1,0 +1,21 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vibe-download-models
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: download
+          image: vibe-app-image:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "download_models.py", "--text-only", "--output-dir", "/models"]
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: vibe-models

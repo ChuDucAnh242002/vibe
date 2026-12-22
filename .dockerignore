@@ -9,7 +9,9 @@ logs/
 models/
 chroma_data/
 chroma_db/
-documents/
+documents/*
+!documents/question_data*.json
+!documents/answer_data*.json
 test/
 __pycache__/
 **/__pycache__/
