@@ -22,5 +22,6 @@ RUN pip install --upgrade pip && \
 
 COPY src/backend/ ./
 COPY download_models.py ./
+COPY documents/question_data*.json documents/answer_data*.json /documents/
 
 CMD ["python", "app.py", "--cli"]
