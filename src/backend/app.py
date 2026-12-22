@@ -12,6 +12,7 @@ from local.constants import APP_LOG_FILE
 from dotenv import load_dotenv
 from local.cli import CommandLineService
 from local.text_gen import TextGenService
+from local.cloud_text_gen import GatewayError, GatewayTextGenService
 from local.chroma import ChromaService
 from local.tts import TextToSpeech
 from local.audio import AudioService
@@ -20,6 +21,7 @@ from local.question import QuestionAnsweringService
 
 
 from pathlib import Path
+from typing import Iterator
 
 
 class AppManager:
@@ -48,7 +50,9 @@ class AppManager:
             style="{",
             datefmt="%Y-%m-%d %H:%M:%S",
             handlers=[
-                logging.FileHandler(os.path.join(self.LOG_PATH, logfile_name), mode="w"),
+                logging.FileHandler(
+                    os.path.join(self.LOG_PATH, logfile_name), mode="w"
+                ),
                 logging.StreamHandler(),
             ],
         )
@@ -80,7 +84,9 @@ class AppManager:
         }
 
         self._setup_env()
-        self.audio_enabled = os.getenv("ENABLE_AUDIO", "true").lower() == "true"
+        self.audio_enabled = (
+            not self.args.web and os.getenv("ENABLE_AUDIO", "true").lower() == "true"
+        )
         self._load_services()
 
     def toggle_recording(self, all, silent=False):
@@ -110,7 +116,7 @@ class AppManager:
         :param NDArray[floating[Any]] recording: The recorded audio data
         :param all bool: Activate all services
         """
-        
+
         audio_text = self.services[Srv.STT].transcribe(recording)
         self.logger.info(f"Text: {audio_text}")
         self.services[Srv.CLI].print_text(f"Audio text: {audio_text}")
@@ -178,14 +184,16 @@ class AppManager:
         except Exception as e:
             self.logger.exception("Failed to update input/output device indexes: %s", e)
 
-    def retrieve_qa_pair(self, question:str):
+    def retrieve_qa_pair(self, question: str):
         """
         Get the QA pair based on user input
 
         :param str question: Question that is used to retrieve similar question
         """
         try:
-            answer = self.services[Srv.RAG].retrieve_similar_qa_pair_with_relevant_scores(question)
+            answer = self.services[
+                Srv.RAG
+            ].retrieve_similar_qa_pair_with_relevant_scores(question)
 
             self.services[Srv.CLI].print_text(answer)
             self.logger.info("Successfully retrieve QA pair")
@@ -207,9 +215,13 @@ class AppManager:
             answer = self.services[Srv.QA].retrieve_answer(question, context)
 
             self.services[Srv.CLI].print_text(answer)
-            self.logger.info("Successfully retrieve answer from Question Answering model")
+            self.logger.info(
+                "Successfully retrieve answer from Question Answering model"
+            )
         except Exception as e:
-            self.logger.exception("Failed to get the answer from Question Answering model")
+            self.logger.exception(
+                "Failed to get the answer from Question Answering model"
+            )
             self.services[Srv.CLI].print_text(f"Question answering failed: {e}")
 
     def read_pdf(self, file_name):
@@ -218,7 +230,7 @@ class AppManager:
         """
         file_name = file_name.strip()
         try:
-            if file_name in ("qa", "qa_test"):
+            if file_name in ("qa", "qa_test", "qa_nordea"):
                 self.services[Srv.RAG].add_qa_pair(file_name)
                 self.logger.info("Successfully added QA pairs to ChromaDB")
             else:
@@ -263,12 +275,14 @@ class AppManager:
         Starts the app
         """
 
-        if self.args.cli:
+        if self.args.web:
+            if self.args.cli:
+                raise ValueError("Choose either --web or --cli")
+            from web import run_web
+
+            run_web(self)
+        elif self.args.cli:
             self._run_cli()
-
-        # Could run as a background if we had voice activation detection
-
-        # Could perhaps run the web server here too
 
     def _run_cli(self):
         """
@@ -338,28 +352,40 @@ class AppManager:
         if self.services[Srv.TEXT_GEN] is None:
             self.services[Srv.TEXT_GEN] = TextGenService(self.root)
 
-        # print("\nContext:", context, "\n")
-
         llm_output = self.services[Srv.TEXT_GEN].generate(input_text, context)
+        self._display_generation(llm_output, synthesize, silent)
+        self.logger.info("PERF : [text_gen] Done generating text")
+
+    def cloud_text_gen(self, input_text: str, share_context: bool = False):
+        """Cloud requests are explicit and never fall back to another model."""
+        try:
+            service = GatewayTextGenService()
+            context = (
+                self.services[Srv.RAG].retrieve_similar_entries(input_text)
+                if share_context
+                else ""
+            )
+            self.services[Srv.CLI].print_text("Provider: configured cloud gateway")
+            self._display_generation(service.generate(input_text, context))
+        except (GatewayError, ValueError, KeyError) as error:
+            self.logger.error("Cloud generation failed (%s)", type(error).__name__)
+            self.services[Srv.CLI].print_text(
+                "\nCloud request failed; any displayed response may be incomplete. "
+                "Check gateway settings and connectivity. Select option 3 for local Gemma."
+            )
+
+    def _display_generation(
+        self, llm_output: Iterator[str], synthesize: bool = False, silent: bool = False
+    ):
         if silent:
-            full_text = "".join(
-                token["choices"][0]["delta"].get("content", "") for token in llm_output
-            ).strip()
+            full_text = "".join(llm_output).strip()
             if synthesize:
                 self.services[Srv.TTS].synthesize(full_text)
-
-            # self.services[Srv.CONTEXT_MANAGER].messages.extend(
-            #     [
-            #         {"role": "user", "content": input_text},
-            #         {"role": "assistant", "content": full_text},
-            #     ]
-            # )
 
         else:
             sentence = ""
 
-            for token in llm_output:
-                text = token["choices"][0]["delta"].get("content", "")
+            for text in llm_output:
                 sentence += text
 
                 if synthesize and (
@@ -371,19 +397,10 @@ class AppManager:
 
                 self.services[Srv.CLI].print_text(text, None, False)
 
-            # self.services[Srv.CONTEXT_MANAGER].messages.extend(
-            #     [
-            #         {"role": "user", "content": input_text},
-            #         {"role": "assistant", "content": sentence.strip()},
-            #     ]
-            # )
             self.services[Srv.CLI].print_separator()
             if synthesize and sentence.strip():
                 self.services[Srv.TTS].synthesize(sentence.strip())
 
-        self.logger.info("PERF : [text_gen] Done generating text")
-        return
-    
     def qa_pair_gen(self, input_text: str, synthesize: bool = False):
         """
         The QA pair generates text based on user's input text
@@ -393,7 +410,9 @@ class AppManager:
         :param bool synthesize: If True, synthesize the generated text
         """
         self.logger.info("PERF : [text_gen] Generating text")
-        answer = self.services[Srv.RAG].retrieve_similar_qa_pair_with_relevant_scores(input_text)
+        answer = self.services[Srv.RAG].retrieve_similar_qa_pair_with_relevant_scores(
+            input_text
+        )
         self.services[Srv.CLI].print_text(answer, None, False)
         self.services[Srv.CLI].print_separator()
         if synthesize:

@@ -1,0 +1,146 @@
+import io
+import json
+import threading
+import wave
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import numpy as np
+import pytest
+
+from local.constants import Srv
+from web import WebAssistant, make_handler
+
+
+@pytest.fixture
+def assistant(tmp_path):
+    rag = MagicMock()
+    rag.qa_dataset = "qa"
+    rag.retrieve_similar_entries.return_value = "document context"
+    rag.retrieve_similar_qa_pair_with_relevant_scores.return_value = "stored answer"
+    model = MagicMock()
+    model.generate.return_value = iter(["generated ", "answer"])
+    app = SimpleNamespace(root=tmp_path, services={Srv.RAG: rag, Srv.TEXT_GEN: model})
+    return WebAssistant(app)
+
+
+def test_chat_routes_both_modes_and_passes_history(assistant):
+    rag = assistant.app.services[Srv.RAG]
+    rag.add_qa_pair.assert_called_once_with("qa")
+    assert assistant.chat("qa", "question", []) == "stored answer"
+    rag.retrieve_similar_qa_pair_with_relevant_scores.assert_called_once_with(
+        "question"
+    )
+    assert (
+        assistant.chat(
+            "generative", "follow-up", [{"role": "assistant", "content": "earlier"}]
+        )
+        == "generated answer"
+    )
+    prompt, context = assistant.app.services[Srv.TEXT_GEN].generate.call_args.args
+    assert "assistant: earlier" in prompt
+    assert "follow-up" in prompt
+    assert context == "document context"
+
+
+def test_imports_configured_nordea_dataset(tmp_path):
+    rag = MagicMock()
+    rag.qa_dataset = "qa_nordea"
+    WebAssistant(SimpleNamespace(root=tmp_path, services={Srv.RAG: rag}))
+    rag.add_qa_pair.assert_called_once_with("qa_nordea")
+
+
+def test_initializes_generative_model_lazily(assistant):
+    module = MagicMock()
+    module.TextGenService.return_value.generate.return_value = iter(["answer"])
+    assistant.app.services[Srv.TEXT_GEN] = None
+    with patch.dict("sys.modules", {"local.text_gen": module}):
+        assert assistant.chat("generative", "question", []) == "answer"
+    module.TextGenService.assert_called_once_with(assistant.app.root)
+
+
+@pytest.mark.parametrize(
+    "mode,message,history",
+    [
+        ("bad", "hello", []),
+        ("qa", " ", []),
+        ("qa", "a" * 4001, []),
+        ("qa", "hello", [{"role": "system", "content": "bad"}]),
+    ],
+)
+def test_invalid_chat_requests(assistant, mode, message, history):
+    with pytest.raises(ValueError):
+        assistant.chat(mode, message, history)
+
+
+def wav_data(samples, rate=16000):
+    result = io.BytesIO()
+    with wave.open(result, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(rate)
+        audio.writeframes(np.asarray(samples, dtype="<i2").tobytes())
+    return result.getvalue()
+
+
+def test_transcription_validates_and_uses_local_stt(assistant):
+    assistant.stt = MagicMock()
+    assistant.stt.transcribe.return_value = "spoken words"
+    assert assistant.transcribe(wav_data([1, 2, 3])) == "spoken words"
+    assert assistant.stt.transcribe.call_args.args[0].tolist() == [1, 2, 3]
+    with pytest.raises(ValueError):
+        assistant.transcribe(wav_data([1, 2], rate=44100))
+    with pytest.raises(ValueError):
+        assistant.transcribe(wav_data([0, 0]))
+
+
+def test_speech_returns_wav(assistant):
+    def synthesize(text, output):
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(16000)
+        output.writeframes(b"\x00\x00")
+
+    assistant.voice = MagicMock()
+    assistant.voice.synthesize.side_effect = synthesize
+    with wave.open(io.BytesIO(assistant.speak("hello")), "rb") as audio:
+        assert audio.getnframes() == 1
+
+
+@pytest.fixture
+def server(assistant):
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(assistant))
+    thread = threading.Thread(target=httpd.serve_forever)
+    thread.start()
+    yield httpd
+    httpd.shutdown()
+    thread.join()
+    httpd.server_close()
+
+
+def test_http_api_and_static_page(server):
+    connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+    connection.request("GET", "/")
+    response = connection.getresponse()
+    assert response.status == 200
+    assert b"Conversation" in response.read()
+    connection.request("GET", "/healthz")
+    response = connection.getresponse()
+    assert json.loads(response.read()) == {"status": "ok"}
+    connection.request("POST", "/api/chat", json.dumps({"mode": "qa", "message": "hi"}))
+    response = connection.getresponse()
+    assert response.status == 200
+    assert json.loads(response.read()) == {"answer": "stored answer"}
+    connection.request(
+        "POST", "/api/chat", json.dumps({"mode": "bad", "message": "hi"})
+    )
+    response = connection.getresponse()
+    assert response.status == 400
+    response.read()
+    connection.request("POST", "/api/chat", "{}", {"Origin": "https://example.com"})
+    response = connection.getresponse()
+    assert response.status == 403
+    response.read()
+    connection.close()
