@@ -56,9 +56,9 @@ class WebAssistant:
                 return rag.retrieve_similar_qa_pair_with_relevant_scores(
                     message.strip()
                 )
-            from local.text_gen import TextGenService
-
             if self.app.services[Srv.TEXT_GEN] is None:
+                from local.text_gen import TextGenService
+
                 self.app.services[Srv.TEXT_GEN] = TextGenService(self.app.root)
             # Keep the prompt bounded for the model's 4096-token context.
             previous = "\n".join(

@@ -5,7 +5,7 @@ import wave
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
@@ -50,6 +50,15 @@ def test_imports_configured_nordea_dataset(tmp_path):
     rag.qa_dataset = "qa_nordea"
     WebAssistant(SimpleNamespace(root=tmp_path, services={Srv.RAG: rag}))
     rag.add_qa_pair.assert_called_once_with("qa_nordea")
+
+
+def test_initializes_generative_model_lazily(assistant):
+    module = MagicMock()
+    module.TextGenService.return_value.generate.return_value = iter(["answer"])
+    assistant.app.services[Srv.TEXT_GEN] = None
+    with patch.dict("sys.modules", {"local.text_gen": module}):
+        assert assistant.chat("generative", "question", []) == "answer"
+    module.TextGenService.assert_called_once_with(assistant.app.root)
 
 
 @pytest.mark.parametrize(
