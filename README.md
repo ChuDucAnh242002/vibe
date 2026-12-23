@@ -132,7 +132,14 @@ After building the image and downloading the text models as above, start the web
 docker compose -f docker-compose.yml -f docker-compose.web.yml up
 ```
 
-Open [http://localhost:8080](http://localhost:8080). Choose **Generative** for local Gemma, or **Question & answer** to look up the closest imported question pair. The configured `QA_DATASET` (`qa` by default, `qa_test`, or `qa_nordea`) is imported from `documents/` at startup. The web interface displays conversation history and includes recent messages in generative prompts; Q&A searches each question independently. Conversations are kept only in the current browser page. Previously indexed PDF content is used for generative context; importing PDFs still uses the CLI. The web interface does not use the optional cloud gateway.
+Open [http://localhost:8080](http://localhost:8080). Choose **Generative** for local Gemma, or **Question & answer** to look up the closest imported question pair. The configured `QA_DATASET` (`qa` by default, `qa_test`, or `qa_nordea`) is imported from `documents/` at startup. The web interface displays conversation history and includes recent messages in generative prompts; Q&A searches each question independently. Conversations are kept only in the current browser page. Previously indexed PDF content is used for generative context; importing PDFs still uses the CLI.
+
+Web generation defaults to local Gemma. To opt in to cloud generation, configure
+`VIBE_WEB_GENERATION_PROVIDER=gateway` together with `VIBE_GATEWAY_URL` and
+`VIBE_GATEWAY_TOKEN` and run the authenticated gateway described below. The UI
+discloses that generative prompts, recent history and retrieved PDF context are
+sent to the gateway's provider. Q&A pair lookup remains local. Cloud errors do
+not fall back to a local model. Only send data you are authorized to share.
 
 The optional cloud gateway also uses port 8080. To run it alongside the web interface, set `VIBE_WEB_PORT=8081` for the web Compose command and open `http://localhost:8081` instead.
 
@@ -177,6 +184,37 @@ The manifests target a cluster with a default dynamic storage class. They run on
    ```
 
    Open [http://localhost:8080](http://localhost:8080). To expose it remotely, provide an authenticated HTTPS ingress and network policy appropriate to your cluster. Model downloads and inference require substantial disk, memory, and CPU; the example requests 2 GiB for the app alone, so the node must have additional capacity for system services. Adjust PVC sizes and resource requests/limits for your models and storage class. The health endpoint checks that startup and Q&A import completed, not that every optional model can be loaded.
+
+### OKE ARM with Foundry
+
+The optional `k8s/oke/` manifests use one 50 GiB claim for models and Chroma,
+one ARM worker labelled `vibe-workload=true`, and a Foundry gateway bound to the
+pod's loopback interface. The worker may additionally carry the
+`vibe-workload=true:NoSchedule` taint. Replace both image placeholders with
+private ARM64 image tags and configure `vibe-registry` as an image pull secret.
+Create the `vibe-foundry` secret with keys `endpoint`, `deployment`, `api-key`
+and `gateway-token`; use a unique random gateway token. Do not commit credentials.
+
+Apply the storage and download job first and wait for the job to complete, then
+apply the deployment. The job uses `download_models.py --gateway` to download
+embeddings and optional speech models without the unused local generation and
+standalone QA models. Add `--text-only` to download embeddings only. The web
+service remains `ClusterIP`; use port forwarding or an authenticated HTTPS
+proxy rather than exposing it directly. OCI volumes, container registry storage,
+and Foundry requests can incur charges.
+
+For a temporary demo on an existing AMD64 node without new persistent volumes,
+`kubectl kustomize k8s` renders an alternative deployment. It downloads models
+in an init container and stores models and Chroma data in a 6 GiB `emptyDir`.
+Both are lost when the pod is removed, and models must be downloaded again.
+Replace the image placeholders as above and create the same registry and
+Foundry secrets. Check node disk and memory headroom before using this demo.
+
+The optional `k8s/oke/public-ingress.yaml` is specific to the workshop's
+existing Traefik and public-IP certificate. It routes `/vibe/` to the
+`vibe-demo` service and rate-limits chat and speech requests. It exposes the
+app without authentication: anyone can use Foundry and incur charges.
+Use it only for a controlled demo and configure cloud spending limits.
 
 ## Local development with Devbox
 

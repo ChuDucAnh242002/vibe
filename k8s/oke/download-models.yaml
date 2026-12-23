@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vibe-download-models
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      nodeSelector:
+        kubernetes.io/arch: arm64
+        vibe-workload: "true"
+      tolerations:
+        - key: vibe-workload
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      imagePullSecrets:
+        - name: vibe-registry
+      containers:
+        - name: download
+          image: vibe-app-image:latest
+          imagePullPolicy: Always
+          command: ["python", "download_models.py", "--gateway", "--output-dir", "/models"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /models
+              subPath: models
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: vibe-data

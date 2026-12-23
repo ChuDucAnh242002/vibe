@@ -1,0 +1,148 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vibe
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 1800
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vibe
+  template:
+    metadata:
+      labels:
+        app: vibe
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/arch: arm64
+        vibe-workload: "true"
+      tolerations:
+        - key: vibe-workload
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      imagePullSecrets:
+        - name: vibe-registry
+      containers:
+        - name: vibe
+          image: vibe-app-image:latest
+          imagePullPolicy: Always
+          command: ["python", "app.py", "--web"]
+          env:
+            - name: RUNNING_IN_DOCKER
+              value: "true"
+            - name: ENABLE_AUDIO
+              value: "false"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: ANONYMIZED_TELEMETRY
+              value: "False"
+            - name: OMP_NUM_THREADS
+              value: "1"
+            - name: VIBE_WEB_GENERATION_PROVIDER
+              value: gateway
+            - name: VIBE_GATEWAY_URL
+              value: http://127.0.0.1:8081
+            - name: VIBE_GATEWAY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vibe-foundry
+                  key: gateway-token
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 240
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 400m
+              memory: 2Gi
+            limits:
+              memory: 5Gi
+          volumeMounts:
+            - name: data
+              mountPath: /models
+              subPath: models
+            - name: data
+              mountPath: /usr/src/chroma_db
+              subPath: chroma
+        - name: gateway
+          image: vibe-gateway-image:latest
+          imagePullPolicy: Always
+          env:
+            - name: GATEWAY_HOST
+              value: 127.0.0.1
+            - name: GATEWAY_PORT
+              value: "8081"
+            - name: VIBE_GATEWAY_PROVIDER
+              value: foundry
+            - name: VIBE_GATEWAY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vibe-foundry
+                  key: gateway-token
+            - name: FOUNDRY_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: vibe-foundry
+                  key: endpoint
+            - name: FOUNDRY_DEPLOYMENT
+              valueFrom:
+                secretKeyRef:
+                  name: vibe-foundry
+                  key: deployment
+            - name: FOUNDRY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vibe-foundry
+                  key: api-key
+          readinessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=2).read()"
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=2).read()"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: vibe-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vibe
+spec:
+  type: ClusterIP
+  selector:
+    app: vibe
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
