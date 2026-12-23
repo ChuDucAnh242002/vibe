@@ -16,3 +16,5 @@ test/
 __pycache__/
 **/__pycache__/
 **/.env
+foundry.env
+secrets/

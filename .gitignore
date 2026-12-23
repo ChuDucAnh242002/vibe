@@ -12,3 +12,5 @@ chroma_db/
 .coverage
 coverage.xml
 venv/
+foundry.env
+secrets/
