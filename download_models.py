@@ -140,6 +140,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Download local VIBE models")
     parser.add_argument("--text-only", action="store_true", help="Skip speech models")
     parser.add_argument(
+        "--gateway",
+        action="store_true",
+        help="Skip local generation and standalone QA models when using a cloud gateway",
+    )
+    parser.add_argument(
         "--include-summarizer", action="store_true", help="Also download optional BART"
     )
     parser.add_argument(
@@ -149,8 +154,8 @@ def main(argv=None):
 
     models = {
         "gemma-3-1B-it-QAT-Q4_0.gguf": "https://huggingface.co/lmstudio-community/gemma-3-1B-it-qat-GGUF/resolve/main/gemma-3-1B-it-QAT-Q4_0.gguf",
-        "fi_FI-harri-medium.onnx": "https://huggingface.co/spaces/vuxuanhoan/Pipertts/resolve/aa630747d90f7621cfc650eede636736ff24b91c/content/piper/src/python/fi_FI-harri-medium.onnx",
-        "fi_FI-harri-medium.onnx.json": "https://huggingface.co/spaces/vuxuanhoan/Pipertts/resolve/aa630747d90f7621cfc650eede636736ff24b91c/content/piper/src/python/fi_FI-harri-medium.onnx.json",
+        "fi_FI-harri-medium.onnx": "https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx",
+        "fi_FI-harri-medium.onnx.json": "https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx.json",
         "wav2vec2_model.onnx": "https://huggingface.co/KalleLaht/wav2vec2-large-uralic-voxpopuli-v2-finnish-ONNX/resolve/main/wav2vec2_model.onnx",
     }
 
@@ -159,6 +164,10 @@ def main(argv=None):
 
     if args.text_only:
         models = {name: url for name, url in models.items() if name.endswith(".gguf")}
+    if args.gateway:
+        models = {
+            name: url for name, url in models.items() if not name.endswith(".gguf")
+        }
 
     for filename, url in models.items():
         dest_path = os.path.join(args.output_dir, filename)
@@ -183,6 +192,9 @@ def main(argv=None):
         args.output_dir, "sbert-cased-finnish-paraphrase", folder_path
     )
     download_folder(repo_url, folder_path, dest_path)
+
+    if args.gateway:
+        return
 
     repo_url = "TurkuNLP/bert-base-finnish-cased-squad2"
     folder_path = ""
