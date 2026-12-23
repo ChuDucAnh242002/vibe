@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111a24">
-  <title>Vibe - Local assistant</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <title>Vibe - Assistant</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
 </head>
 <body>
   <main class="shell">
     <header>
-      <div class="brand"><span class="mark">V</span><div><h1>Vibe</h1><p>Your local assistant</p></div></div>
-      <span class="badge"><span></span> LOCAL MODELS</span>
+      <div class="brand"><span class="mark">V</span><div><h1>Vibe</h1><p>Your assistant</p></div></div>
+      <span class="badge" id="provider-badge">CONNECTING</span>
     </header>
     <section class="layout">
       <aside>
@@ -23,7 +23,7 @@
         <div class="aside-note"><strong>Made for conversation</strong><p>Type a message or use your microphone. Voice models are optional.</p></div>
       </aside>
       <section class="chat" aria-label="Conversation">
-        <div class="chat-head"><div><h2>Conversation</h2><p id="mode-description">Generative · Local language model</p></div><button id="clear" class="quiet" type="button">New chat</button></div>
+        <div class="chat-head"><div><h2>Conversation</h2><p id="mode-description">Loading generation settings…</p></div><button id="clear" class="quiet" type="button">New chat</button></div>
         <div id="messages" class="messages" aria-live="polite">
           <div id="welcome" class="welcome"><div class="spark">✳</div><h2>What can I help with?</h2><p>Start a conversation, or switch to Q&amp;A to search your question pairs.</p></div>
         </div>
@@ -32,7 +32,7 @@
           <form id="form" class="composer">
             <label class="sr-only" for="message">Your message</label>
             <textarea id="message" rows="1" maxlength="4000" placeholder="Ask Vibe anything..." required></textarea>
-            <div class="actions"><button id="mic" type="button" class="mic" aria-label="Start recording" title="Start recording">◉</button><button id="send" class="send" type="submit">Send <span>↑</span></button></div>
+            <div class="actions"><button id="mic" type="button" class="mic" aria-label="Start recording" title="Start recording">◉</button><button id="send" class="send" type="submit" disabled>Send <span>↑</span></button></div>
           </form>
           <p class="footnote">Voice uses local models. Microphone access requires HTTPS or localhost.</p>
         </div>

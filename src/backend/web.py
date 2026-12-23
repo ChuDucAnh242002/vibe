@@ -28,6 +28,11 @@ class WebAssistant:
         self.lock = threading.Lock()
         self.stt = None
         self.voice = None
+        self.generation_provider = (
+            os.getenv("VIBE_WEB_GENERATION_PROVIDER", "local").strip().lower()
+        )
+        if self.generation_provider not in ("local", "gateway"):
+            raise ValueError("VIBE_WEB_GENERATION_PROVIDER must be local or gateway")
         rag = app.services[Srv.RAG]
         rag.add_qa_pair(rag.qa_dataset)
 
@@ -57,9 +62,14 @@ class WebAssistant:
                     message.strip()
                 )
             if self.app.services[Srv.TEXT_GEN] is None:
-                from local.text_gen import TextGenService
+                if self.generation_provider == "gateway":
+                    from local.cloud_text_gen import GatewayTextGenService
 
-                self.app.services[Srv.TEXT_GEN] = TextGenService(self.app.root)
+                    self.app.services[Srv.TEXT_GEN] = GatewayTextGenService()
+                else:
+                    from local.text_gen import TextGenService
+
+                    self.app.services[Srv.TEXT_GEN] = TextGenService(self.app.root)
             # Keep the prompt bounded for the model's 4096-token context.
             previous = "\n".join(
                 f"{item['role']}: {item['content']}" for item in history
@@ -162,6 +172,10 @@ def make_handler(assistant):
             path = urlsplit(self.path).path
             if path == "/healthz":
                 return self.json_response(200, {"status": "ok"})
+            if path == "/api/config":
+                return self.json_response(
+                    200, {"generation_provider": assistant.generation_provider}
+                )
             files = {
                 "/": ("index.html", "text/html; charset=utf-8"),
                 "/app.js": ("app.js", "text/javascript; charset=utf-8"),

@@ -61,6 +61,29 @@ def test_initializes_generative_model_lazily(assistant):
     module.TextGenService.assert_called_once_with(assistant.app.root)
 
 
+def test_gateway_generation_is_explicit_and_lazy(assistant, monkeypatch):
+    module = MagicMock()
+    module.GatewayTextGenService.return_value.generate.return_value = iter(["answer"])
+    monkeypatch.setenv("VIBE_WEB_GENERATION_PROVIDER", "gateway")
+    assistant.app.services[Srv.TEXT_GEN] = None
+    with patch.dict("sys.modules", {"local.cloud_text_gen": module}):
+        cloud_assistant = WebAssistant(assistant.app)
+        assert cloud_assistant.chat("qa", "question", []) == "stored answer"
+        module.GatewayTextGenService.assert_not_called()
+        assert cloud_assistant.chat("generative", "question", []) == "answer"
+    module.GatewayTextGenService.assert_called_once_with()
+    assert (
+        module.GatewayTextGenService.return_value.generate.call_args.args[1]
+        == "document context"
+    )
+
+
+def test_invalid_generation_provider_is_rejected(assistant, monkeypatch):
+    monkeypatch.setenv("VIBE_WEB_GENERATION_PROVIDER", "invalid")
+    with pytest.raises(ValueError, match="VIBE_WEB_GENERATION_PROVIDER"):
+        WebAssistant(assistant.app)
+
+
 @pytest.mark.parametrize(
     "mode,message,history",
     [
@@ -129,6 +152,9 @@ def test_http_api_and_static_page(server):
     connection.request("GET", "/healthz")
     response = connection.getresponse()
     assert json.loads(response.read()) == {"status": "ok"}
+    connection.request("GET", "/api/config")
+    response = connection.getresponse()
+    assert json.loads(response.read()) == {"generation_provider": "local"}
     connection.request("POST", "/api/chat", json.dumps({"mode": "qa", "message": "hi"}))
     response = connection.getresponse()
     assert response.status == 200

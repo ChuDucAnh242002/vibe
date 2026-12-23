@@ -13,17 +13,46 @@ let recorder = null;
 let stream = null;
 let recordingTimer = null;
 let activeAudio = null;
+let generationProvider = null;
+
+function updateModeDescription() {
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  document.querySelector("#mode-description").textContent = mode === "qa"
+    ? "Q&A · Local question-pair lookup"
+    : generationProvider === "gateway"
+      ? "Generative · Prompts, history and retrieved context are sent to the cloud"
+      : "Generative · Local language model";
+}
+
+async function loadConfiguration() {
+  try {
+    const response = await fetch("api/config");
+    if (!response.ok) throw new Error("Unable to load generation settings.");
+    const config = await response.json();
+    if (!["local", "gateway"].includes(config.generation_provider)) {
+      throw new Error("Invalid generation settings.");
+    }
+    generationProvider = config.generation_provider;
+    document.querySelector("#provider-badge").textContent =
+      generationProvider === "gateway" ? "CLOUD GENERATION" : "LOCAL MODELS";
+    updateModeDescription();
+    setBusy(false);
+  } catch (error) {
+    status.textContent = error.message;
+    document.querySelector("#provider-badge").textContent = "UNAVAILABLE";
+  }
+}
 
 function setBusy(value) {
   busy = value;
-  send.disabled = value;
+  send.disabled = value || generationProvider === null;
   mic.disabled = value;
   clear.disabled = value;
   document.querySelectorAll('input[name="mode"]').forEach((el) => { el.disabled = value; });
 }
 
 function setRecording(value) {
-  send.disabled = value;
+  send.disabled = value || generationProvider === null;
   clear.disabled = value;
   document.querySelectorAll('input[name="mode"]').forEach((el) => { el.disabled = value; });
 }
@@ -54,8 +83,11 @@ function showMessage(role, text) {
 async function request(path, body, contentType) {
   const response = await fetch(path, { method: "POST", headers: { "Content-Type": contentType }, body });
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Request failed.");
+    if (response.headers.get("content-type")?.includes("application/json")) {
+      const error = await response.json();
+      throw new Error(error.error || `Request failed (${response.status}).`);
+    }
+    throw new Error(`Request failed (${response.status}).`);
   }
   return response;
 }
@@ -63,14 +95,14 @@ async function request(path, body, contentType) {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const text = input.value.trim();
-  if (!text || busy || (recorder && recorder.state === "recording")) return;
+  if (!text || busy || generationProvider === null || (recorder && recorder.state === "recording")) return;
   const mode = document.querySelector('input[name="mode"]:checked').value;
   showMessage("user", text);
   input.value = "";
   status.textContent = "Thinking…";
   setBusy(true);
   try {
-    const response = await request("/api/chat", JSON.stringify({ mode, message: text, history: history.slice(-10) }), "application/json");
+    const response = await request("api/chat", JSON.stringify({ mode, message: text, history: history.slice(-10) }), "application/json");
     const { answer } = await response.json();
     showMessage("assistant", answer);
     history.push({ role: "user", content: text }, { role: "assistant", content: answer });
@@ -96,15 +128,15 @@ clear.addEventListener("click", () => {
 });
 
 document.querySelectorAll('input[name="mode"]').forEach((radio) => {
-  radio.addEventListener("change", () => {
-    document.querySelector("#mode-description").textContent = radio.value === "qa" ? "Q&A · Question-pair lookup" : "Generative · Local language model";
-  });
+  radio.addEventListener("change", updateModeDescription);
 });
+
+loadConfiguration();
 
 async function speak(text) {
   status.textContent = "Preparing audio…";
   try {
-    const response = await request("/api/speech", JSON.stringify({ text }), "application/json");
+    const response = await request("api/speech", JSON.stringify({ text }), "application/json");
     const url = URL.createObjectURL(await response.blob());
     if (activeAudio) { activeAudio.pause(); URL.revokeObjectURL(activeAudio.src); }
     activeAudio = new Audio(url);
@@ -159,7 +191,7 @@ mic.addEventListener("click", async () => {
         source.connect(offline.destination);
         source.start();
         const audio = await offline.startRendering();
-        const response = await request("/api/transcribe", wav(audio.getChannelData(0)), "audio/wav");
+        const response = await request("api/transcribe", wav(audio.getChannelData(0)), "audio/wav");
         const result = await response.json();
         input.value = [input.value.trim(), result.text.trim()].filter(Boolean).join(" ");
         status.textContent = result.text.trim() ? "" : "No speech was recognized.";
