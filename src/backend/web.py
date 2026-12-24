@@ -28,6 +28,7 @@ class WebAssistant:
         self.lock = threading.Lock()
         self.stt = None
         self.voice = None
+        self.vehicle_intents = None
         self.generation_provider = (
             os.getenv("VIBE_WEB_GENERATION_PROVIDER", "local").strip().lower()
         )
@@ -36,9 +37,9 @@ class WebAssistant:
         rag = app.services[Srv.RAG]
         rag.add_qa_pair(rag.qa_dataset)
 
-    def chat(self, mode, message, history):
-        if mode not in ("generative", "qa"):
-            raise ValueError("Choose generative or qa mode.")
+    def chat(self, mode, message, history, vehicle_source=None):
+        if mode not in ("generative", "qa", "intent"):
+            raise ValueError("Choose generative, qa, or intent mode.")
         if (
             not isinstance(message, str)
             or not message.strip()
@@ -61,6 +62,12 @@ class WebAssistant:
                 return rag.retrieve_similar_qa_pair_with_relevant_scores(
                     message.strip()
                 )
+            if mode == "intent":
+                if self.vehicle_intents is None:
+                    from local.ir_service import VehicleIrService
+
+                    self.vehicle_intents = VehicleIrService(self.app.root)
+                return self.vehicle_intents.answer(message.strip(), vehicle_source)
             if self.app.services[Srv.TEXT_GEN] is None:
                 if self.generation_provider == "gateway":
                     from local.cloud_text_gen import GatewayTextGenService
@@ -214,6 +221,7 @@ def make_handler(assistant):
                         payload.get("mode"),
                         payload.get("message"),
                         payload.get("history", []),
+                        payload.get("vehicle_source"),
                     )
                     return self.json_response(200, {"answer": answer})
                 return self.respond(

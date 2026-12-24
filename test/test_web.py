@@ -78,6 +78,47 @@ def test_gateway_generation_is_explicit_and_lazy(assistant, monkeypatch):
     )
 
 
+def test_vehicle_intent_mode_is_local_and_does_not_change_qa(assistant):
+    service = MagicMock()
+    service.answer.return_value = "vehicle example"
+    module = MagicMock()
+    module.VehicleIrService.return_value = service
+    with patch.dict("sys.modules", {"local.ir_service": module}):
+        assert assistant.chat("intent", "question", [], "car") == "vehicle example"
+        assert (
+            assistant.chat("intent", "another question", [], "car") == "vehicle example"
+        )
+    module.VehicleIrService.assert_called_once_with(assistant.app.root)
+    service.answer.assert_any_call("question", "car")
+    assert assistant.chat("qa", "question", []) == "stored answer"
+    assistant.app.services[Srv.TEXT_GEN].generate.assert_not_called()
+
+
+def test_vehicle_intent_mode_uses_bundled_examples(monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setenv("DOC_FOLDER", "documents")
+    root = Path(__file__).parent.parent
+    rag = MagicMock()
+    rag.qa_dataset = "qa_nordea"
+    model = MagicMock()
+    assistant = WebAssistant(
+        SimpleNamespace(root=root, services={Srv.RAG: rag, Srv.TEXT_GEN: model})
+    )
+    assert "Mitsubishi" in assistant.chat(
+        "intent", "Mikä on auton sähköajotila?", [], "car"
+    )
+    assert "Fordson" in assistant.chat(
+        "intent", "Montako vaihdetta traktorissa on?", [], "tractor"
+    )
+    assert "En tunnistanut" in assistant.chat(
+        "intent", "Mikä on kuorma-auton teho?", [], "tractor"
+    )
+    with pytest.raises(ValueError, match="vehicle manual"):
+        assistant.chat("intent", "Mikä on moottorin teho?", [])
+    model.generate.assert_not_called()
+
+
 def test_invalid_generation_provider_is_rejected(assistant, monkeypatch):
     monkeypatch.setenv("VIBE_WEB_GENERATION_PROVIDER", "invalid")
     with pytest.raises(ValueError, match="VIBE_WEB_GENERATION_PROVIDER"):
@@ -143,7 +184,7 @@ def server(assistant):
     httpd.server_close()
 
 
-def test_http_api_and_static_page(server):
+def test_http_api_and_static_page(server, assistant):
     connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
     connection.request("GET", "/")
     response = connection.getresponse()
@@ -159,6 +200,16 @@ def test_http_api_and_static_page(server):
     response = connection.getresponse()
     assert response.status == 200
     assert json.loads(response.read()) == {"answer": "stored answer"}
+    assistant.vehicle_intents = MagicMock()
+    assistant.vehicle_intents.answer.return_value = "vehicle example"
+    connection.request(
+        "POST",
+        "/api/chat",
+        json.dumps({"mode": "intent", "message": "hi", "vehicle_source": "car"}),
+    )
+    response = connection.getresponse()
+    assert response.status == 200
+    assert json.loads(response.read()) == {"answer": "vehicle example"}
     connection.request(
         "POST", "/api/chat", json.dumps({"mode": "bad", "message": "hi"})
     )

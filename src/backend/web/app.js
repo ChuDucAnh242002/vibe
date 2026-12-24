@@ -17,11 +17,14 @@ let generationProvider = null;
 
 function updateModeDescription() {
   const mode = document.querySelector('input[name="mode"]:checked').value;
+  document.querySelector("#vehicle-source-container").hidden = mode !== "intent";
   document.querySelector("#mode-description").textContent = mode === "qa"
     ? "Q&A · Local question-pair lookup"
-    : generationProvider === "gateway"
-      ? "Generative · Prompts, history and retrieved context are sent to the cloud"
-      : "Generative · Local language model";
+    : mode === "intent"
+      ? "Vehicle intents · Finnish examples only: Mitsubishi OGGL18E2 (2018) and an old Fordson manual"
+      : generationProvider === "gateway"
+        ? "Generative · Prompts, history and retrieved context are sent to the cloud"
+        : "Generative · Local language model";
 }
 
 async function loadConfiguration() {
@@ -97,12 +100,17 @@ form.addEventListener("submit", async (event) => {
   const text = input.value.trim();
   if (!text || busy || generationProvider === null || (recorder && recorder.state === "recording")) return;
   const mode = document.querySelector('input[name="mode"]:checked').value;
+  const vehicleSource = document.querySelector("#vehicle-source").value;
+  if (mode === "intent" && !vehicleSource) {
+    status.textContent = "Choose an example vehicle manual first.";
+    return;
+  }
   showMessage("user", text);
   input.value = "";
   status.textContent = "Thinking…";
   setBusy(true);
   try {
-    const response = await request("api/chat", JSON.stringify({ mode, message: text, history: history.slice(-10) }), "application/json");
+    const response = await request("api/chat", JSON.stringify({ mode, message: text, history: history.slice(-10), vehicle_source: mode === "intent" ? vehicleSource : null }), "application/json");
     const { answer } = await response.json();
     showMessage("assistant", answer);
     history.push({ role: "user", content: text }, { role: "assistant", content: answer });

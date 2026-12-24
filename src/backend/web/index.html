@@ -20,12 +20,20 @@
         <h2>Choose how to answer</h2>
         <label class="mode"><input type="radio" name="mode" value="generative" checked><span><strong>Generative</strong><small>Explore ideas with the language model.</small></span></label>
         <label class="mode"><input type="radio" name="mode" value="qa"><span><strong>Question &amp; answer</strong><small>Find an answer from your Q&amp;A pairs.</small></span></label>
+        <label class="mode"><input type="radio" name="mode" value="intent"><span><strong>Vehicle intents</strong><small>Finnish example questions about a specific car or tractor manual.</small></span></label>
+        <label id="vehicle-source-container" hidden>Example manual
+          <select id="vehicle-source">
+            <option value="">Choose a manual</option>
+            <option value="car">Mitsubishi OGGL18E2 (2018)</option>
+            <option value="tractor">Old Fordson tractor manual</option>
+          </select>
+        </label>
         <div class="aside-note"><strong>Made for conversation</strong><p>Type a message or use your microphone. Voice models are optional.</p></div>
       </aside>
       <section class="chat" aria-label="Conversation">
         <div class="chat-head"><div><h2>Conversation</h2><p id="mode-description">Loading generation settings…</p></div><button id="clear" class="quiet" type="button">New chat</button></div>
         <div id="messages" class="messages" aria-live="polite">
-          <div id="welcome" class="welcome"><div class="spark">✳</div><h2>What can I help with?</h2><p>Start a conversation, or switch to Q&amp;A to search your question pairs.</p></div>
+          <div id="welcome" class="welcome"><div class="spark">✳</div><h2>What can I help with?</h2><p>Start a conversation, search Q&amp;A pairs, or try vehicle intents in Finnish.</p></div>
         </div>
         <div class="compose-area">
           <div id="status" class="status" role="status" aria-live="polite"></div>

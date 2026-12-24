@@ -38,7 +38,7 @@ flowchart LR
 - Index PDF content into a persistent Chroma vector database for retrieval-augmented responses.
 - Store and retrieve sample question-and-answer data through Chroma.
 
-The repository also contains intent recognition, weather, YLE news, a standalone question-answering model, and conversation summarization modules. These are not currently initialized by the application at startup, so their corresponding integrations are not available in the default run.
+The repository also contains legacy news and weather intent recognition, weather, YLE news, a standalone question-answering model, and conversation summarization modules. These are not currently initialized by the application at startup, so their corresponding integrations are not available in the default run.
 
 ## Project structure
 
@@ -140,6 +140,20 @@ Web generation defaults to local Gemma. To opt in to cloud generation, configure
 discloses that generative prompts, recent history and retrieved PDF context are
 sent to the gateway's provider. Q&A pair lookup remains local. Cloud errors do
 not fall back to a local model. Only send data you are authorized to share.
+
+**Vehicle intents** is a separate, local Finnish rule-based mode. First choose
+the example manual: either the bundled Mitsubishi manual OGGL18E2 (2018) or an
+old Fordson tractor manual. The mode uses selected example answers independently
+of `QA_DATASET` and does not infer a user's vehicle model. It recognizes
+only a small set of topics: car locking and EV, series and parallel hybrid
+driving modes; tractor gears, engine power and firing order. For example, try
+`Mikä on auton sähköajotila?` or `Kuinka monta vaihdetta traktorissa on?`.
+Other questions, including truck questions, are rejected rather than sent to
+the language model. Answers identify the selected example source, not the user's
+vehicle: verify the correct manual and model before relying on them. The sample
+answers are not a substitute for professional advice or a current vehicle
+manual. If you later switch to cloud generation, recent conversation history,
+including intent-mode messages, may be sent to the configured provider.
 
 The optional cloud gateway also uses port 8080. To run it alongside the web interface, set `VIBE_WEB_PORT=8081` for the web Compose command and open `http://localhost:8081` instead.
 
@@ -418,5 +432,5 @@ validation.
 
 ## Known limitations
 
-- Intent recognition, weather, YLE news, and conversation summarization are not enabled at startup. The CLI audio workflow requires the optional audio Compose file and speech models.
+- Legacy news/weather intent recognition, weather, YLE news, and conversation summarization are not enabled at startup. The CLI audio workflow requires the optional audio Compose file and speech models.
 - PDF answers require a readable PDF indexed through menu option 9. The CLI imports question-pair data through option 9; the web interface imports the configured dataset on startup.
