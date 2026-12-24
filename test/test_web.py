@@ -221,3 +221,56 @@ def test_http_api_and_static_page(server, assistant):
     assert response.status == 403
     response.read()
     connection.close()
+
+
+@pytest.mark.int
+def test_http_chat_supports_customer_follow_up_turn(server, assistant):
+    model = assistant.app.services[Srv.TEXT_GEN]
+    model.generate.side_effect = [
+        iter(["The first answer."]),
+        iter(["The follow-up answer."]),
+    ]
+    connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+
+    try:
+        first_message = "How does this work?"
+        connection.request(
+            "POST",
+            "/api/chat",
+            json.dumps(
+                {"mode": "generative", "message": first_message, "history": []}
+            ),
+        )
+        response = connection.getresponse()
+        assert response.status == 200
+        first_answer = json.loads(response.read())["answer"]
+        assert first_answer == "The first answer."
+
+        follow_up = "Can you explain that another way?"
+        connection.request(
+            "POST",
+            "/api/chat",
+            json.dumps(
+                {
+                    "mode": "generative",
+                    "message": follow_up,
+                    "history": [
+                        {"role": "user", "content": first_message},
+                        {"role": "assistant", "content": first_answer},
+                    ],
+                }
+            ),
+        )
+        response = connection.getresponse()
+        assert response.status == 200
+        assert json.loads(response.read())["answer"] == "The follow-up answer."
+
+        first_prompt = model.generate.call_args_list[0].args[0]
+        follow_up_prompt = model.generate.call_args_list[1].args[0]
+        assert first_prompt == first_message
+        assert f"user: {first_message}" in follow_up_prompt
+        assert f"assistant: {first_answer}" in follow_up_prompt
+        assert follow_up in follow_up_prompt
+        assert model.generate.call_count == 2
+    finally:
+        connection.close()
