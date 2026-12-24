@@ -1,0 +1,91 @@
+language: fi
+intents:
+  CarLocks:
+    data:
+      - sentences:
+          - "(miten | kuinka) auton ovet [ja takaluukku] (lukitaan | avataan) [kauko-ohjaimella]"
+          - "(miten | kuinka) auton kauko-ohjain (lukitsee | avaa) ovet"
+          - "miten auton ovien lukitus toimii"
+          - "mikä painike kauko-ohjaimessa lukitsee autosi ovet"
+          - "millä kauko-ohjaimen painikkeella lukitset autosi"
+          - "mitkä ovat auton kauko-ohjaimen kaksi pääpainiketta oviin liittyen"
+          - "mitä tapahtuu kun painat kauko-ohjaimen lock-painiketta"
+          - "mitä toimintoa varten kauko-ohjaimessa on lock-painike"
+          - "onko lock-painike kauko-ohjaimessa avaamiseen vai lukitsemiseen tarkoitettu"
+  CarElectricMode:
+    data:
+      - sentences:
+          - "mikä on [auton] (ev-ajotila | sähköajotila)"
+          - "miten [auton] (ev-ajotila | sähköajotila) toimii"
+          - "mitä [auton] (ev-ajotila | sähköajotila) tarkoittaa"
+          - "millä energialla auto kulkee ev-ajotilassa"
+          - "toimiiko polttomoottori ev-ajotilassa"
+          - "milloin ev-ajotila poistuu käytöstä"
+          - "mikä vaikuttaa ev-ajotilan käytettävyyteen"
+          - "mikä voi vaikuttaa ev-ajotilan toimintaan"
+          - "mitä tapahtuu jos akun varaustaso laskee ev-ajotilassa"
+          - "onko ev-ajotilassa käytössä ajoakku"
+          - "mikä energialähde ohjaa autoa ev-ajotilassa"
+          - "voiko ev-ajotilassa käyttää polttomoottoria"
+          - "miten ev-ajotila eroaa muista ajotiloista"
+  CarSeriesHybrid:
+    data:
+      - sentences:
+          - "mikä on [auton] sarjahybriditila"
+          - "miten [auton] sarjahybriditila toimii"
+          - "mitä [auton] sarjahybriditila tarkoittaa"
+          - "mitä tarkoittaa sarjahybriditila"
+          - "mikä on polttomoottorin rooli sarjahybridiauton liikkeessä"
+          - "miten sarjahybridit käyttävät polttomoottoria ajon aikana"
+          - "millä tavalla polttomoottori toimii sarjahybridiajoneuvoissa"
+          - "miten sarjahybridiautot käyttävät polttomoottoria ajon aikana"
+          - "milloin sarjahybridiauton polttomoottori yleensä käynnistetään"
+          - "miten sarjahybridiautot selviävät mäkisestä maastosta"
+  CarParallelHybrid:
+    data:
+      - sentences:
+          - "mikä on [auton] rinnakkaishybriditila"
+          - "miten [auton] rinnakkaishybriditila toimii"
+          - "mitä [auton] rinnakkaishybriditila tarkoittaa"
+          - "mitä hyötyä on rinnakkaishybriditilasta"
+          - "mitkä kaksi moottorityyppiä rinnakkaishybridissä toimivat yhdessä"
+          - "millä tavoin rinnakkaishybridi hyödyntää molempia moottoreitaan"
+          - "mikä on rinnakkaishybridijärjestelmän pääominaisuus"
+          - "mikä on rinnakkaishybridin keskeinen tekninen ominaisuus"
+          - "mitä rinnakkaishybridi tekee jotta saadaan enemmän tehoa"
+          - "millä tavalla rinnakkaishybridi auttaa moottoritiellä"
+  TractorGears:
+    data:
+      - sentences:
+          - "(montako | kuinka monta) vaihdetta traktorissa on [eteenpäin | taaksepäin]"
+          - "(montako | kuinka monta) vaihdetta traktorilla on"
+          - "mitkä ovat traktorin vaihteet"
+          - "traktorin vaihteiden määrä eteenpäin on"
+          - "mikä on traktorin vaihteiden lukumäärä suuntaan eteenpäin"
+          - "montako vaihdetta traktorissa on taakse päin ajamiseen"
+  TractorPower:
+    data:
+      - sentences:
+          - "(mikä | paljonko) on traktorin moottorin teho"
+          - "(mikä | paljonko) on traktorin teho"
+          - "(kuinka monta | montako) hevosvoimaa traktorissa on"
+          - "mikä on moottorin teho"
+          - "mikä on moottorin teho bensiinillä ja paloöljyllä 1100 kierroksella minuutissa"
+          - "mikä on moottorin teho eri polttoaineilla 1100 rpm"
+          - "monta hevosvoimaa moottori tuottaa bensiinillä ja paloöljyllä"
+          - "kuinka paljon tehoa moottori tuottaa eri polttoaineilla ja 1100 rpm"
+  TractorFiringOrder:
+    data:
+      - sentences:
+          - "mikä on traktorin (sytytysjärjestys | sylinterien sytytysjärjestys)"
+          - "mikä on traktorin moottorin (sytytysjärjestys | sylinterien sytytysjärjestys)"
+          - "mikä on [moottorin] sylinterien sytytysjärjestys"
+          - "missä järjestyksessä sylinterit syttyvät"
+          - "mikä on 4-sylinterisen moottorin sytytysjärjestys"
+          - "miten sylinterit syttyvät tässä moottorissa"
+          - "kerro minulle sylinterien sytytysjärjestys"
+          - "mikä on sytytysjärjestys sylintereille"
+          - "mikä on sylinterien sytytysjärjestys tässä moottorissa"
+          - "voitko kertoa moottorin sytytysjärjestyksen"
+skip_words:
+  - kiitos

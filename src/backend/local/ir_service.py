@@ -1,10 +1,11 @@
+import json
 import logging
+import os
 from typing import Optional
 from abstract_classes import IntentRecognitionInterface
 from pathlib import Path
-from hassil import RecognizeResult, recognize
+from hassil import RecognizeResult, recognize, recognize_all
 from hassil import Intents
-import os.path
 
 from local.constants import Srv
 
@@ -214,3 +215,60 @@ class IrService(IntentRecognitionInterface):
 
         self.logger.info(f"Tuntematon intent havaittu: {result.intent.name}")
         return f"Tuntematon intent havaittu: {result.intent.name}"
+
+
+class VehicleIrService:
+    """Recognize a limited set of questions about the bundled vehicle examples."""
+
+    ANSWERS = {
+        "CarLocks": ("answer_data_test.json", 1, "Mitsubishi OGGL18E2 (2018)"),
+        "CarElectricMode": ("answer_data_test.json", 2, "Mitsubishi OGGL18E2 (2018)"),
+        "CarSeriesHybrid": ("answer_data_test.json", 3, "Mitsubishi OGGL18E2 (2018)"),
+        "CarParallelHybrid": ("answer_data_test.json", 4, "Mitsubishi OGGL18E2 (2018)"),
+        "TractorGears": ("answer_data.json", 3, "Fordson-traktorin vanha käsikirja"),
+        "TractorPower": ("answer_data.json", 4, "Fordson-traktorin vanha käsikirja"),
+        "TractorFiringOrder": (
+            "answer_data.json",
+            6,
+            "Fordson-traktorin vanha käsikirja",
+        ),
+    }
+    SOURCES = {"car": "answer_data_test.json", "tractor": "answer_data.json"}
+    UNKNOWN = (
+        "En tunnistanut kysymystä näiden esimerkkikäsikirjojen aiheista. "
+        "Kokeile toista kysymystä tai valitse toinen keskustelutila."
+    )
+
+    def __init__(self, root):
+        intent_file = Path(__file__).parent / "intents" / "vehicle_fi.yaml"
+        with intent_file.open(encoding="utf-8") as file:
+            self.intents = Intents.from_yaml(file)
+
+        documents = Path(root) / os.environ["DOC_FOLDER"]
+        self.answers = {}
+        for filename, answer_id, _ in self.ANSWERS.values():
+            if filename not in self.answers:
+                with (documents / filename).open(encoding="utf-8") as file:
+                    records = json.load(file)
+                self.answers[filename] = {
+                    record["id"]: record["page_content"] for record in records
+                }
+            if not self.answers[filename].get(answer_id):
+                raise ValueError(f"Missing vehicle answer {answer_id} in {filename}")
+
+    def answer(self, text, vehicle_source):
+        if not isinstance(vehicle_source, str) or vehicle_source not in self.SOURCES:
+            raise ValueError("Choose a supported vehicle manual.")
+        matches = {
+            result.intent.name
+            for result in recognize_all(text, self.intents)
+            if self.ANSWERS[result.intent.name][0] == self.SOURCES[vehicle_source]
+        }
+        if len(matches) != 1:
+            return self.UNKNOWN
+        filename, answer_id, source = self.ANSWERS[matches.pop()]
+        return (
+            f"Esimerkkiaineisto: {source}. "
+            "Tieto ei välttämättä koske omaa ajoneuvoasi; tarkista sen käsikirja.\n\n"
+            f"{self.answers[filename][answer_id]}"
+        )

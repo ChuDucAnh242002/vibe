@@ -1,8 +1,10 @@
+import json
+
 import pytest
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch, call
-from src.backend.local.ir_service import IrService
+from src.backend.local.ir_service import IrService, VehicleIrService
 from abstract_classes import IntentRecognitionInterface
 
 
@@ -392,3 +394,93 @@ class TestIrService:
         mockRecognizeResult.intent.name = "GetTime"
         result = self.ir_service.process_intent(mockRecognizeResult)
         assert result == "Ajan hakemista ei ole vielä toteutettu."
+
+
+@pytest.fixture
+def vehicle_intents(monkeypatch):
+    monkeypatch.setenv("DOC_FOLDER", "documents")
+    return VehicleIrService(Path(__file__).parent.parent)
+
+
+@pytest.mark.parametrize(
+    "question, expected_intent, source",
+    [
+        ("Kuinka auton ovet avataan kauko-ohjaimella?", "CarLocks", "Mitsubishi"),
+        ("Mitä auton sähköajotila tarkoittaa?", "CarElectricMode", "Mitsubishi"),
+        ("Miten auton sarjahybriditila toimii?", "CarSeriesHybrid", "Mitsubishi"),
+        ("Mikä on auton rinnakkaishybriditila?", "CarParallelHybrid", "Mitsubishi"),
+        ("Kuinka monta vaihdetta traktorilla on?", "TractorGears", "Fordson"),
+        ("Montako hevosvoimaa traktorissa on?", "TractorPower", "Fordson"),
+        (
+            "Mikä on traktorin moottorin sytytysjärjestys?",
+            "TractorFiringOrder",
+            "Fordson",
+        ),
+    ],
+)
+def test_vehicle_intents_route_to_expected_example(
+    vehicle_intents, question, expected_intent, source
+):
+    from hassil import recognize
+
+    match = recognize(question, vehicle_intents.intents)
+    assert match is not None
+    assert match.intent.name == expected_intent
+    filename, answer_id, _ = vehicle_intents.ANSWERS[expected_intent]
+    vehicle_source = "car" if filename == "answer_data_test.json" else "tractor"
+    answer = vehicle_intents.answer(question, vehicle_source)
+    assert source in answer
+    assert vehicle_intents.answers[filename][answer_id] in answer
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Mikä on auton moottorin teho?",
+        "Miten traktorin ovet avataan kauko-ohjaimella?",
+        "Mikä on kuorma-auton moottorin teho?",
+        "Kerro päivän uutiset.",
+        "Montako vaihdetta traktorilla ja autolla on?",
+        "How many gears does the tractor have?",
+        "Miten auton akku korjataan?",
+    ],
+)
+@pytest.mark.parametrize("vehicle_source", ["car", "tractor"])
+def test_vehicle_intents_do_not_guess(vehicle_intents, question, vehicle_source):
+    assert vehicle_intents.answer(question, vehicle_source) == vehicle_intents.UNKNOWN
+
+
+def test_vehicle_intents_require_the_selected_manual(vehicle_intents):
+    question = "Mikä on auton sähköajotila?"
+    assert vehicle_intents.answer(question, "tractor") == vehicle_intents.UNKNOWN
+    for source in (None, "truck", []):
+        with pytest.raises(ValueError, match="vehicle manual"):
+            vehicle_intents.answer(question, source)
+
+
+def test_vehicle_intents_reject_ambiguous_matches(vehicle_intents):
+    results = [MockRecognizeResult(), MockRecognizeResult()]
+    results[0].intent.name = "CarElectricMode"
+    results[1].intent.name = "CarSeriesHybrid"
+    with patch("src.backend.local.ir_service.recognize_all", return_value=results):
+        assert vehicle_intents.answer("ambiguous", "car") == vehicle_intents.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "filename, dataset",
+    [
+        ("question_data.json", "answer_data.json"),
+        ("question_data_test.json", "answer_data_test.json"),
+    ],
+)
+def test_vehicle_intents_do_not_misroute_bundled_questions(
+    vehicle_intents, filename, dataset
+):
+    path = Path(__file__).parent.parent / "documents" / filename
+    with path.open(encoding="utf-8") as file:
+        questions = json.load(file)
+    vehicle_source = "car" if dataset == "answer_data_test.json" else "tractor"
+    for question in questions:
+        answer = vehicle_intents.answer(question["page_content"], vehicle_source)
+        if answer != vehicle_intents.UNKNOWN:
+            assert vehicle_intents.answers[dataset][question["answer_id"]] in answer
